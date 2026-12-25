@@ -129,6 +129,8 @@
       position: sticky; top: 16px; background: var(--surface); border: 1px solid var(--line);
       border-radius: var(--radius); padding: 21px; box-shadow: var(--shadow);
     }
+    .sheet-bar { display: none; }
+    .sheet-reopen { display: none; }
     .panel h2 { margin: 0 0 8px; font-size: 1.65rem; letter-spacing: -.04em; }
     .panel p { line-height: 1.62; color: var(--muted); }
     .badge-row { display: flex; flex-wrap: wrap; gap: 7px; margin: 13px 0; }
@@ -204,15 +206,76 @@
       .map-label { font-size: 19px; }
       .small-label { font-size: 15px; }
       .panel {
-        position: sticky;
+        position: fixed;
+        left: 10px;
+        right: 10px;
         bottom: calc(8px + env(safe-area-inset-bottom));
-        z-index: 20;
-        max-height: 36dvh;
+        z-index: 50;
+        max-height: 42dvh;
         overflow-y: auto;
         -webkit-overflow-scrolling: touch;
-        border-radius: 22px;
-        padding: 16px;
+        border-radius: 24px;
+        padding: 8px 16px 16px;
+        transform: translateY(0);
+        transition: transform .28s ease, visibility .28s;
+        will-change: transform;
       }
+      .panel.sheet-closed {
+        transform: translateY(calc(100% + 24px));
+        visibility: hidden;
+        pointer-events: none;
+      }
+      .panel.sheet-dragging { transition: none; }
+      .sheet-bar {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 48px;
+        margin: 0 -4px 4px;
+        background: var(--surface);
+        touch-action: none;
+        cursor: grab;
+      }
+      .sheet-bar:active { cursor: grabbing; }
+      .sheet-handle {
+        width: 52px;
+        height: 6px;
+        border-radius: 999px;
+        background: #c7d6e1;
+        margin-left: calc(50% - 26px);
+      }
+      .sheet-close {
+        width: 42px;
+        height: 42px;
+        border: 1px solid var(--line);
+        border-radius: 50%;
+        background: var(--surface-2);
+        color: var(--navy);
+        font-size: 1.35rem;
+        line-height: 1;
+        font-weight: 800;
+      }
+      .sheet-reopen {
+        position: fixed;
+        right: 14px;
+        bottom: calc(14px + env(safe-area-inset-bottom));
+        z-index: 49;
+        max-width: calc(100vw - 28px);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--navy);
+        color: #fff;
+        padding: 13px 17px;
+        font-weight: 900;
+        box-shadow: var(--shadow);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .sheet-reopen.visible { display: block; }
       .panel h2 { font-size: 1.35rem; }
       .panel p { margin: 7px 0; }
       .badge-row { margin: 0 0 8px; }
@@ -296,6 +359,7 @@
       </section>
 
       <aside class="panel" id="details" aria-live="polite"></aside>
+      <button class="sheet-reopen" id="sheet-reopen" type="button">Details ↑</button>
     </div>
 
     <section class="section">
@@ -553,7 +617,24 @@
       });
     }
 
-    function selectItem(id, scrollToMap = true) {
+    function openSheet() {
+      const panel = document.querySelector('#details');
+      panel.classList.remove('sheet-closed');
+      panel.style.transform = '';
+      document.querySelector('#sheet-reopen').classList.remove('visible');
+    }
+    function closeSheet() {
+      const panel = document.querySelector('#details');
+      panel.classList.remove('sheet-dragging');
+      panel.style.transform = '';
+      panel.classList.add('sheet-closed');
+      const item = byId.get(selectedId);
+      const reopen = document.querySelector('#sheet-reopen');
+      reopen.textContent = item ? `${item.name} ↑` : 'Details ↑';
+      reopen.classList.add('visible');
+    }
+
+    function selectItem(id, scrollToMap = true, shouldOpenSheet = true) {
       const item = byId.get(id);
       if (!item) return;
       selectedId = id;
@@ -570,6 +651,10 @@
       facts.push(['Zone', item.zone]);
       facts.push(['Status snapshot', 'Closed 25 Dec 2026']);
       document.querySelector('#details').innerHTML = `
+        <div class="sheet-bar" aria-label="Drag down to close details">
+          <span class="sheet-handle" aria-hidden="true"></span>
+          <button class="sheet-close" type="button" aria-label="Close details">×</button>
+        </div>
         <div class="badge-row">${badges.join('')}</div>
         <h2>${item.name}</h2>
         ${item.jp ? `<p style="margin-top:-4px">${item.jp}</p>` : ''}
@@ -582,6 +667,7 @@
           <div class="legend-row"><span class="swatch" style="background:var(--black)"></span> Advanced course</div>
           <div class="legend-row"><span class="swatch" style="background:repeating-linear-gradient(90deg,#173f63 0 8px,transparent 8px 14px)"></span> Chairlift</div>
         </div>`;
+      if (shouldOpenSheet) openSheet();
       if (scrollToMap) document.querySelector('.map-card').scrollIntoView({ behavior:'smooth', block:'center' });
     }
 
@@ -694,13 +780,13 @@
       event.currentTarget.textContent = labelsVisible ? 'Labels on' : 'Labels off';
       event.currentTarget.classList.toggle('active', !labelsVisible);
       renderMap();
-      selectItem(selectedId, false);
+      selectItem(selectedId, false, false);
     });
     document.querySelector('#toggle-night').addEventListener('click', (event) => {
       nightView = !nightView;
       event.currentTarget.classList.toggle('active', nightView);
       renderMap();
-      selectItem(selectedId, false);
+      selectItem(selectedId, false, false);
       if (nightView) setView(...zoneViews.kumado);
     });
 
@@ -732,6 +818,35 @@
       });
     }
 
+    // Bottom-sheet details on phones: swipe the handle down or tap × to close.
+    const detailsPanel = document.querySelector('#details');
+    let sheetDrag = null;
+    detailsPanel.addEventListener('click', (event) => {
+      if (event.target.closest('.sheet-close')) closeSheet();
+    });
+    detailsPanel.addEventListener('pointerdown', (event) => {
+      if (!event.target.closest('.sheet-bar') || event.target.closest('.sheet-close')) return;
+      sheetDrag = { y:event.clientY, dy:0 };
+      detailsPanel.classList.add('sheet-dragging');
+      detailsPanel.setPointerCapture(event.pointerId);
+    });
+    detailsPanel.addEventListener('pointermove', (event) => {
+      if (!sheetDrag) return;
+      sheetDrag.dy = Math.max(0, event.clientY - sheetDrag.y);
+      detailsPanel.style.transform = `translateY(${sheetDrag.dy}px)`;
+    });
+    ['pointerup', 'pointercancel'].forEach((type) => {
+      detailsPanel.addEventListener(type, () => {
+        if (!sheetDrag) return;
+        const shouldClose = sheetDrag.dy > 72;
+        sheetDrag = null;
+        detailsPanel.classList.remove('sheet-dragging');
+        if (shouldClose) closeSheet();
+        else detailsPanel.style.transform = '';
+      });
+    });
+    document.querySelector('#sheet-reopen').addEventListener('click', openSheet);
+
     // Keep pinch gestures inside the map; never zoom the page itself on iOS.
     ['gesturestart', 'gesturechange', 'gestureend'].forEach((type) => {
       document.addEventListener(type, (event) => event.preventDefault(), { passive:false });
@@ -749,8 +864,9 @@
     document.querySelector('#toggle-labels').textContent = labelsVisible ? 'Labels on' : 'Labels off';
     renderMap();
     renderRoutes();
-    selectItem(selectedId, false);
+    selectItem(selectedId, false, false);
     if (window.innerWidth <= 700) {
+      document.querySelector('#details').classList.add('sheet-closed');
       // Start closer on iPhone so runs are tappable; Whole resort restores the full view.
       setView(1.28, -155, -18);
     } else {

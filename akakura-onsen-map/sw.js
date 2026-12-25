@@ -1,4 +1,4 @@
-const CACHE_NAME = 'akakura-onsen-map-v2';
+const CACHE_NAME = 'akakura-onsen-map-v3';
 const APP_SHELL = [
   './',
   './index.html',
