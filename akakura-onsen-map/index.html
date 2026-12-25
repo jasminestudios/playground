@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b3556">
+  <meta name="description" content="Interactive schematic trail map of Akakura Onsen Ski Resort in Myoko Kogen, Japan.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Akakura Map">
+  <title>Akakura Onsen Interactive Trail Map</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <style>
+    :root {
+      --bg: #eaf4fa;
+      --surface: #ffffff;
+      --surface-2: #e6f1f8;
+      --text: #102a3d;
+      --muted: #5d7485;
+      --line: #d5e5ef;
+      --navy: #0b3556;
+      --blue: #1677b8;
+      --green: #159947;
+      --red: #e23b3b;
+      --black: #20242b;
+      --orange: #ff7a45;
+      --shadow: 0 18px 44px rgba(11,53,86,.14);
+      --radius: 24px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at 0 0, rgba(53,182,201,.22), transparent 34rem),
+        radial-gradient(circle at 100% 0, rgba(255,122,69,.15), transparent 30rem),
+        var(--bg);
+      color: var(--text);
+    }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    a { color: var(--blue); font-weight: 850; }
+    .app { width: min(1280px, 100%); margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 18px 70px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 52px; height: 52px; display: grid; place-items: center; border-radius: 17px;
+      background: linear-gradient(145deg, var(--navy), #1592a8); color: #fff; font-size: 27px;
+      box-shadow: var(--shadow);
+    }
+    .brand h1 { margin: 0; font-size: clamp(1.35rem, 4vw, 2rem); letter-spacing: -.045em; }
+    .brand p { margin: 3px 0 0; color: var(--muted); }
+    .button {
+      border: 1px solid var(--line); border-radius: 999px; padding: 11px 16px;
+      background: var(--surface); color: var(--text); font-weight: 900; text-decoration: none;
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    }
+    .button.primary { background: var(--orange); border-color: var(--orange); color: #fff; }
+    .button.blue { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .status-bar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      background: #fff7f1; border: 1px solid #ffd9c7; border-left: 6px solid var(--orange);
+      border-radius: 18px; padding: 14px 17px; margin-bottom: 16px; line-height: 1.5;
+    }
+    .toolbar {
+      display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center;
+      margin-bottom: 14px;
+    }
+    .filters, .zones, .routes { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      border: 1px solid var(--line); background: var(--surface); color: var(--muted);
+      border-radius: 999px; padding: 9px 14px; font-weight: 900;
+    }
+    .chip.active { background: var(--navy); border-color: var(--navy); color: #fff; }
+    .search {
+      width: min(340px, 100%); border: 1px solid var(--line); border-radius: 999px;
+      padding: 12px 17px; background: var(--surface); color: var(--text); outline: none;
+    }
+    .search:focus { border-color: var(--blue); box-shadow: 0 0 0 4px rgba(22,119,184,.14); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 16px; align-items: start; }
+    .map-card {
+      position: relative; overflow: hidden; border-radius: 30px; border: 1px solid var(--line);
+      background: linear-gradient(180deg, #dff2ff, #f7fcff 72%, #e9f6ec);
+      box-shadow: var(--shadow);
+    }
+    .map-tools {
+      position: absolute; z-index: 5; top: 14px; right: 14px;
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .map-tools button {
+      width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line);
+      background: rgba(255,255,255,.94); color: var(--navy); font-size: 1.25rem; font-weight: 950;
+      box-shadow: 0 8px 22px rgba(11,53,86,.16);
+    }
+    .map-hint {
+      position: absolute; z-index: 5; left: 14px; bottom: 14px;
+      background: rgba(11,53,86,.88); color: #fff; border-radius: 999px;
+      padding: 8px 13px; font-size: .86rem; font-weight: 800; pointer-events: none;
+    }
+    svg { display: block; width: 100%; height: auto; touch-action: none; user-select: none; cursor: grab; }
+    svg:active { cursor: grabbing; }
+    .zone-label { font-size: 30px; font-weight: 950; letter-spacing: .08em; fill: rgba(11,53,86,.16); }
+    .map-label { font-size: 15px; font-weight: 900; fill: #17384f; paint-order: stroke; stroke: rgba(255,255,255,.92); stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+    .small-label { font-size: 12px; font-weight: 850; fill: #426174; paint-order: stroke; stroke: rgba(255,255,255,.92); stroke-width: 3px; pointer-events: none; }
+    .run, .lift, .facility { cursor: pointer; transition: opacity .18s ease; }
+    .run-path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    .run-hit, .lift-hit { fill: none; stroke: transparent; stroke-width: 26; stroke-linecap: round; }
+    .lift-path { fill: none; stroke: #173f63; stroke-width: 3; stroke-dasharray: 9 7; stroke-linecap: round; }
+    .lift-dot { fill: #173f63; stroke: #fff; stroke-width: 2; }
+    .facility-dot { fill: #fff; stroke: var(--orange); stroke-width: 3; }
+    .facility-icon { font-size: 19px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+    .dim { opacity: .13; }
+    .selected .run-path { stroke-width: 13 !important; filter: drop-shadow(0 0 7px rgba(255,122,69,.95)); }
+    .selected .lift-path { stroke: var(--orange); stroke-width: 6; }
+    .selected .facility-dot { fill: #fff1e8; stroke-width: 5; }
+    .route-highlight .run-path { stroke-width: 12 !important; filter: drop-shadow(0 0 6px rgba(255,193,7,.95)); }
+    .night-glow { filter: drop-shadow(0 0 9px rgba(255,213,79,1)); }
+    .panel {
+      position: sticky; top: 16px; background: var(--surface); border: 1px solid var(--line);
+      border-radius: var(--radius); padding: 21px; box-shadow: var(--shadow);
+    }
+    .panel h2 { margin: 0 0 8px; font-size: 1.65rem; letter-spacing: -.04em; }
+    .panel p { line-height: 1.62; color: var(--muted); }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 7px; margin: 13px 0; }
+    .badge { border-radius: 999px; padding: 6px 10px; background: var(--surface-2); color: var(--navy); font-size: .82rem; font-weight: 950; }
+    .badge.beginner { background: #e2f6e8; color: #087534; }
+    .badge.intermediate { background: #ffe3e3; color: #b42318; }
+    .badge.advanced { background: #262b33; color: #fff; }
+    .badge.night { background: #fff1bf; color: #7a5200; }
+    .facts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin: 16px 0; }
+    .fact { border: 1px solid var(--line); background: #f8fbfd; border-radius: 16px; padding: 12px; }
+    .fact small { display: block; color: var(--muted); font-size: .72rem; font-weight: 950; text-transform: uppercase; letter-spacing: .07em; }
+    .fact strong { display: block; margin-top: 4px; }
+    .legend { display: grid; gap: 9px; margin-top: 18px; padding-top: 17px; border-top: 1px solid var(--line); }
+    .legend-row { display: flex; align-items: center; gap: 10px; font-weight: 800; color: var(--muted); }
+    .swatch { width: 34px; height: 7px; border-radius: 999px; }
+    .section { margin-top: 24px; }
+    .section h2 { font-size: clamp(1.8rem, 5vw, 2.7rem); letter-spacing: -.05em; margin: 0 0 8px; }
+    .muted { color: var(--muted); line-height: 1.6; }
+    .route-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 13px; margin-top: 15px; }
+    .route-card {
+      text-align: left; background: var(--surface); border: 1px solid var(--line);
+      border-radius: 21px; padding: 18px; color: var(--text); box-shadow: var(--shadow);
+    }
+    .route-card strong { display: block; font-size: 1.08rem; margin-bottom: 7px; }
+    .route-card span { color: var(--muted); line-height: 1.55; }
+    .route-card.active { outline: 3px solid var(--orange); }
+    .list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 15px; }
+    .list button {
+      text-align: left; border: 1px solid var(--line); background: var(--surface); color: var(--text);
+      border-radius: 16px; padding: 13px 15px; font-weight: 850;
+    }
+    .list small { display: block; color: var(--muted); margin-top: 3px; font-weight: 700; }
+    footer { text-align: center; color: var(--muted); line-height: 1.65; margin-top: 36px; }
+    @media (max-width: 920px) {
+      .layout { grid-template-columns: 1fr; }
+      .panel { position: static; }
+      .route-grid { grid-template-columns: repeat(2, 1fr); }
+      .list { grid-template-columns: repeat(2, 1fr); }
+      .toolbar { grid-template-columns: 1fr; }
+      .search { width: 100%; }
+    }
+    @media (max-width: 560px) {
+      .route-grid, .list { grid-template-columns: 1fr; }
+      .map-label { font-size: 17px; }
+      .small-label { font-size: 14px; }
+      .map-hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">🗺️</div>
+        <div>
+          <h1>Akakura Onsen Trail Map</h1>
+          <p>Interactive schematic map · Myoko Kogen, Niigata</p>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="button" href="../myoko-kogen/">← Myoko guide</a>
+        <button class="button primary" id="install-button" type="button" hidden>Install app</button>
+      </div>
+    </header>
+
+    <div class="status-bar">
+      <div>
+        <strong>25 Dec 2026 snapshot:</strong> pre-opening postponed · light rain · 1°C · 4 cm reported snow depth.
+        All lifts and courses were shown closed on the official page that morning.
+      </div>
+      <a href="https://akakura-ski.com/gelande/" target="_blank" rel="noopener">Official live status ↗</a>
+    </div>
+
+    <div class="toolbar">
+      <div class="filters" id="filters" aria-label="Map filters">
+        <button class="chip active" type="button" data-filter="all">All</button>
+        <button class="chip" type="button" data-filter="beginner">● Beginner</button>
+        <button class="chip" type="button" data-filter="intermediate">● Intermediate</button>
+        <button class="chip" type="button" data-filter="advanced">● Advanced</button>
+        <button class="chip" type="button" data-filter="night">🌙 Night</button>
+        <button class="chip" type="button" data-filter="lifts">Lifts</button>
+        <button class="chip" type="button" data-filter="facilities">Facilities</button>
+      </div>
+      <input class="search" id="search" type="search" placeholder="Search runs, lifts, facilities…" autocomplete="off">
+    </div>
+
+    <div class="zones" id="zones" style="margin-bottom:14px" aria-label="Zoom to zone">
+      <button class="chip active" type="button" data-zone="all">Whole resort</button>
+      <button class="chip" type="button" data-zone="yodel">Yodel</button>
+      <button class="chip" type="button" data-zone="kumado">Kumado · Night</button>
+      <button class="chip" type="button" data-zone="ginrei">Ginrei</button>
+      <button class="chip" type="button" data-zone="village">Village & parking</button>
+      <button class="chip" type="button" id="toggle-labels">Labels on</button>
+      <button class="chip" type="button" id="toggle-night">Night view</button>
+    </div>
+
+    <div class="layout">
+      <section class="map-card" aria-label="Interactive Akakura Onsen trail map">
+        <div class="map-tools">
+          <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+          <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+          <button type="button" id="zoom-reset" aria-label="Reset map">⌂</button>
+        </div>
+        <div class="map-hint">Tap a run, lift or facility · Drag to pan · Scroll or pinch to zoom</div>
+        <svg id="map" viewBox="0 0 1200 780" role="img" aria-label="Schematic map of Akakura Onsen ski resort">
+          <defs>
+            <linearGradient id="mountain" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#ffffff"/>
+              <stop offset=".55" stop-color="#eaf6fd"/>
+              <stop offset="1" stop-color="#d9edf7"/>
+            </linearGradient>
+            <pattern id="trees" width="54" height="54" patternUnits="userSpaceOnUse">
+              <path d="M27 8l13 28h-8l11 18H11l11-18h-8z" fill="#9fc7b8" opacity=".38"/>
+            </pattern>
+          </defs>
+          <g id="viewport">
+            <path d="M0 690 L150 300 L330 120 L560 55 L820 120 L1010 260 L1200 520 L1200 780 L0 780Z" fill="url(#mountain)"/>
+            <path d="M0 690 L150 300 L330 120 L560 55 L820 120 L1010 260 L1200 520 L1200 780 L0 780Z" fill="url(#trees)"/>
+            <path d="M0 690 Q300 635 610 675 T1200 650 L1200 780 L0 780Z" fill="#ffffff" opacity=".9"/>
+            <text class="zone-label" x="105" y="150">YODEL</text>
+            <text class="zone-label" x="610" y="150">KUMADO</text>
+            <text class="zone-label" x="945" y="330">GINREI</text>
+            <text class="small-label" x="42" y="72">Mt. Myoko side ↑</text>
+            <text class="small-label" x="1015" y="72">N ↗</text>
+            <g id="run-layer"></g>
+            <g id="lift-layer"></g>
+            <g id="facility-layer"></g>
+            <g id="label-layer"></g>
+          </g>
+        </svg>
+      </section>
+
+      <aside class="panel" id="details" aria-live="polite"></aside>
+    </div>
+
+    <section class="section">
+      <h2>Suggested routes</h2>
+      <p class="muted">Tap a route to highlight it on the map. Always follow signs, closures and patrol instructions on the mountain.</p>
+      <div class="route-grid" id="route-grid"></div>
+      <div class="panel" id="route-details" style="position:static;margin-top:14px" hidden></div>
+    </section>
+
+    <section class="section">
+      <h2>All runs, lifts & facilities</h2>
+      <p class="muted">Select any item to locate it on the map.</p>
+      <div class="list" id="item-list"></div>
+    </section>
+
+    <footer>
+      Original schematic based on the resort’s published course and lift information. Not to scale and not for navigation.<br>
+      <span id="network-status">Online</span> · Works offline after the first visit ·
+      <a href="https://akakura-ski.com/gelande/" target="_blank" rel="noopener">Official Akakura Onsen gelande page</a> ·
+      <a href="https://myokotourism.com/ski-resorts/akakura-onsen-ski-resort/" target="_blank" rel="noopener">Myoko Tourism resort page</a>
+    </footer>
+  </main>
+
+  <script>
+    'use strict';
+
+    const runs = [
+      { id:'panorama', no:1, name:'Panorama Course', jp:'パノラマコース', zone:'Kumado', difficulty:'intermediate', length:'≈1.0 km', night:true,
+        path:'M650 170 C690 285 735 420 790 610', label:[690,390], rotate:68,
+        description:'Kumado’s wide main run and the night-skiing slope. Officially intermediate, but its width makes it approachable for confident beginners.' },
+      { id:'silver', no:2, name:'Silver Course', jp:'シルバーコース', zone:'Kumado', difficulty:'beginner', length:'≈0.6 km',
+        path:'M875 330 C855 430 835 520 815 610', label:[842,470], rotate:78,
+        description:'A gentle Kumado-side cruiser that links the upper mountain back toward the base.' },
+      { id:'rabbit', no:3, name:'Rabbit Course', jp:'ラビットコース', zone:'Kumado', difficulty:'beginner', length:'≈0.3–0.6 km',
+        path:'M930 300 C895 345 860 385 825 425', label:[900,338], rotate:-38,
+        description:'Starts gently, then drops into a more interesting groomed pitch. A good step up from the easiest slopes.' },
+      { id:'utopia-a', no:4, name:'Utopia A Course', jp:'ユートピアAコース', zone:'Kumado', difficulty:'intermediate', length:'≈0.4 km',
+        path:'M585 180 C690 220 800 260 905 300', label:[745,222], rotate:17,
+        description:'A quiet, well-groomed intermediate traverse across the upper Kumado area.' },
+      { id:'utopia-b', no:5, name:'Utopia B Course', jp:'ユートピアBコース', zone:'Kumado', difficulty:'beginner', length:'≈0.6 km',
+        path:'M560 155 C685 175 815 215 930 275', label:[745,172], rotate:13,
+        description:'The easier upper-mountain option, with open views and a relaxed gradient.' },
+      { id:'family', no:6, name:'Family Gelande', jp:'ファミリーゲレンデ', zone:'Yodel / Kumado', difficulty:'beginner', length:'Short',
+        path:'M545 245 C560 340 575 445 590 545', label:[552,390], rotate:82,
+        description:'A broad family slope between the Yodel and Kumado sides.' },
+      { id:'karamatsu', no:7, name:'Karamatsu Course', jp:'カラマツコース', zone:'Yodel / Kumado', difficulty:'beginner', length:'≈0.6 km',
+        path:'M610 270 C600 380 595 490 600 590', label:[612,430], rotate:84,
+        description:'A gentle larch-lined run and a useful link toward the lower mountain.' },
+      { id:'slalom', no:8, name:'Slalom Course', jp:'スラロームコース', zone:'Yodel', difficulty:'intermediate', length:'≈0.5 km',
+        path:'M455 235 C450 340 450 455 465 555', label:[438,390], rotate:84,
+        description:'Beside Yodel No. 2 Quad. Change your line and the pitch changes with you—from mellow to noticeably steeper.' },
+      { id:'downhill-central', no:9, name:'Downhill Central Course', jp:'ダウンヒル中央コース', zone:'Yodel', difficulty:'beginner', length:'≈0.3 km',
+        path:'M390 250 C385 360 390 475 410 575', label:[372,410], rotate:84,
+        description:'A central Yodel descent for building confidence before longer top-to-bottom runs.' },
+      { id:'sekimi', no:10, name:'Sekimi Gelande', jp:'関見ゲレンデ', zone:'Yodel', difficulty:'beginner', length:'≈0.3 km',
+        path:'M500 205 C470 255 440 305 415 360', label:[478,262], rotate:-55,
+        description:'A clean, untwisted practice slope. Often a quieter place to work on turns.' },
+      { id:'mogul', no:11, name:'Mogul Challenge Course', jp:'モーグルチャレンジコース', zone:'Yodel', difficulty:'advanced', length:'≈0.3 km',
+        path:'M285 82 C300 155 315 225 330 290', label:[300,178], rotate:76,
+        description:'The resort’s steepest challenge, usually ungroomed with powder or moguls. Best when the snow is soft.' },
+      { id:'alpen', no:12, name:'Alpen Course', jp:'アルペンコース', zone:'Yodel', difficulty:'intermediate', length:'≈0.4 km',
+        path:'M225 88 C205 175 215 255 255 325', label:[207,205], rotate:78,
+        description:'At the top of the steep Yodel No. 5 lift, with some of the best views in the resort.' },
+      { id:'elegant', no:13, name:'Elegant Course', jp:'エレガントコース', zone:'Yodel', difficulty:'beginner', length:'≈1.4–1.5 km',
+        path:'M330 285 C210 300 120 390 115 500 C112 590 175 650 285 675', label:[128,500], rotate:76,
+        description:'The long beginner-friendly ride from the upper Yodel area back toward the base, winding through trees.' },
+      { id:'ginrei-1', no:14, name:'Ginrei No. 1 Gelande', jp:'銀嶺第1ゲレンデ', zone:'Ginrei', difficulty:'intermediate', length:'≈0.5 km',
+        path:'M930 405 C965 465 995 525 1025 590', label:[965,500], rotate:62,
+        description:'The main intermediate slope in the quieter Ginrei area, close to the village side of the resort.' },
+      { id:'ginrei-2', no:15, name:'Ginrei No. 2 Gelande', jp:'銀嶺第2ゲレンデ', zone:'Ginrei', difficulty:'beginner', length:'≈0.5 km',
+        path:'M875 455 C900 515 925 575 950 635', label:[895,550], rotate:68,
+        description:'A gentle Ginrei cruiser for relaxed laps away from the busier bases.' },
+      { id:'ginrei-3', no:16, name:'Ginrei No. 3 Gelande', jp:'銀嶺第3ゲレンデ', zone:'Ginrei', difficulty:'beginner', length:'≈0.3 km',
+        path:'M815 610 C875 640 940 660 1010 670', label:[910,642], rotate:12,
+        description:'A mellow lower-mountain link across the Ginrei base area.' },
+      { id:'ginrei-5', no:17, name:'Ginrei No. 5 Gelande', jp:'銀嶺第5ゲレンデ', zone:'Ginrei', difficulty:'beginner', length:'≈0.4–0.5 km',
+        path:'M1010 670 C1055 690 1100 705 1145 720', label:[1075,692], rotate:24,
+        description:'The lowest Ginrei slope, finishing near Ginrei Sports and the P3 parking area.' },
+      { id:'kids-park', no:18, name:'Kids Snow Park', jp:'キッズスノーパーク', zone:'Yodel', difficulty:'beginner', length:'Play area',
+        path:'M250 665 C285 650 320 650 350 665', label:[300,640], rotate:0,
+        description:'At the foot of Yodel by the moving belt, with snow play equipment and sledding when operating.' }
+    ];
+
+    const lifts = [
+      { id:'yodel-1', name:'Yodel No. 1 Triple', zone:'Yodel', type:'Triple chair', length:'1,386 m', path:'M285 675 L390 300', label:[330,500] },
+      { id:'yodel-2', name:'Yodel No. 2 Quad', zone:'Yodel', type:'Quad chair', length:'491 m', path:'M480 555 L475 250', label:[492,405] },
+      { id:'yodel-3', name:'Yodel No. 3 Triple', zone:'Yodel', type:'Triple chair', length:'310 m', path:'M390 360 L455 245', label:[410,310] },
+      { id:'yodel-4', name:'Yodel No. 4 Pair', zone:'Yodel', type:'Pair chair', length:'307 m', path:'M455 290 L540 205', label:[500,240] },
+      { id:'yodel-5', name:'Yodel No. 5 Triple', zone:'Yodel', type:'Triple chair', length:'580 m', path:'M330 300 L275 95', label:[292,205] },
+      { id:'kumado-1', name:'Kumado No. 1 Quad', zone:'Kumado', type:'Quad chair · night lift', length:'1,068 m', night:true, path:'M800 625 L665 205', label:[725,430] },
+      { id:'kumado-2', name:'Kumado No. 2 Pair', zone:'Kumado', type:'Pair chair', length:'461 m', path:'M815 610 L875 430', label:[858,525] },
+      { id:'kumado-3', name:'Kumado No. 3 Pair', zone:'Kumado', type:'Pair chair', length:'753 m', path:'M825 430 L930 305', label:[885,360] },
+      { id:'kumado-4', name:'Kumado No. 4 Triple', zone:'Kumado', type:'Triple chair', length:'573 m', path:'M905 300 L650 180', label:[780,225] },
+      { id:'kumado-5', name:'Kumado No. 5 Pair', zone:'Kumado', type:'Pair chair', length:'553 m', path:'M600 590 L610 275', label:[625,440] },
+      { id:'ginrei-1-lift', name:'Ginrei No. 1 Pair', zone:'Ginrei', type:'Pair chair', length:'501 m', path:'M1025 590 L930 410', label:[985,500] },
+      { id:'ginrei-2-lift', name:'Ginrei No. 2 Pair', zone:'Ginrei', type:'Pair chair', length:'413 m', path:'M950 635 L880 460', label:[925,550] },
+      { id:'ginrei-3-lift', name:'Ginrei No. 3 Pair', zone:'Ginrei', type:'Pair chair', length:'234 m', path:'M1010 670 L940 590', label:[980,635] },
+      { id:'ginrei-5-lift', name:'Ginrei No. 5 Pair', zone:'Ginrei', type:'Pair chair', length:'382 m', path:'M1145 720 L1015 670', label:[1085,682] }
+    ].map((lift) => ({
+      ...lift,
+      description: `${lift.type} in the ${lift.zone} area. Published length ${lift.length}. Check the official page for today’s operating status.`
+    }));
+
+    const facilities = [
+      { id:'yodel-info', icon:'ℹ️', name:'Yodel Info', zone:'Yodel base', x:285, y:705, description:'Tickets, information, rentals, lockers, school desk and card payment at the Yodel base.' },
+      { id:'parking-p1', icon:'🅿️', name:'P1 Akakura Parking', zone:'Yodel base', x:120, y:720, description:'Main Akakura parking areas P1A/P1B/P1C, listed at about 800 spaces. Night-skiing drivers are directed to P1.' },
+      { id:'montagne', icon:'🍽️', name:'Montagne', zone:'Yodel', x:500, y:590, description:'Restaurant and base facility with patrol, rentals, lockers, Wi-Fi and card payment.' },
+      { id:'yodel-lodge', icon:'🏠', name:'Yodel Lodge', zone:'Yodel', x:475, y:225, description:'Upper Yodel lodge and restaurant area near the top of Yodel No. 2 Quad.' },
+      { id:'piste-restaurant', icon:'☕', name:'Piste Restaurant', zone:'Yodel', x:390, y:285, description:'On-mountain restaurant and rest stop in the upper Yodel area.' },
+      { id:'kumado-hut', icon:'🛖', name:'Kumado Hut', zone:'Kumado', x:760, y:350, description:'Mid-mountain hut and rest point beside the Panorama Course.' },
+      { id:'kumado-info', icon:'🎟️', name:'Kumado Info', zone:'Kumado base', x:800, y:650, description:'Tickets, information, rentals, lockers and card payment for the Kumado and night-skiing area.' },
+      { id:'village', icon:'♨️', name:'Akakura Onsen Village', zone:'Village', x:590, y:715, description:'Hot-spring village between the Yodel and Kumado bases, with inns, restaurants, bars and the free loop shuttle route.' },
+      { id:'bus-terminal', icon:'🚌', name:'Bus Terminal', zone:'Village', x:390, y:715, description:'Local bus and resort shuttle connections near the Yodel base and village.' },
+      { id:'ginrei-sports', icon:'🎿', name:'Ginrei Sports', zone:'Ginrei base', x:1110, y:690, description:'Ginrei base services near the lowest slope. The official map notes card payment is not accepted here.' },
+      { id:'parking-p3', icon:'🅿️', name:'P3 Ginrei Parking', zone:'Ginrei base', x:1085, y:740, description:'Ginrei parking, listed at about 500 spaces.' },
+      { id:'ski-school', icon:'⛷️', name:'Ginrei Ski School', zone:'Ginrei', x:1015, y:625, description:'Ski school and patrol point on the Ginrei side.' }
+    ];
+
+    const routes = [
+      {
+        id:'beginner-loop', title:'🌱 Beginner confidence loop',
+        summary:'Elegant → Family → Ginrei No. 2',
+        items:['elegant','family','ginrei-2'],
+        steps:['Start with the long, gentle Elegant Course from upper Yodel.','Use Family Gelande for wide practice turns.','Finish with relaxed Ginrei No. 2 laps near the village side.']
+      },
+      {
+        id:'classic-day', title:'🏔️ Classic Akakura day',
+        summary:'Panorama → Utopia A → Slalom → Alpen',
+        items:['panorama','utopia-a','slalom','alpen'],
+        steps:['Warm up on Kumado’s wide Panorama Course.','Traverse Utopia A across the upper mountain.','Move to Yodel for Slalom laps.','Finish high on Alpen for the views.']
+      },
+      {
+        id:'challenge', title:'🔥 Challenge line',
+        summary:'Mogul Challenge → Alpen → Rabbit',
+        items:['mogul','alpen','rabbit'],
+        steps:['Check conditions first: Mogul Challenge is steep and usually ungroomed.','Recover with Alpen’s upper-mountain pitch and views.','End with Rabbit’s drop-in groomed slope.']
+      },
+      {
+        id:'night-route', title:'🌙 Night skiing',
+        summary:'Kumado No. 1 Quad → Panorama Course',
+        items:['kumado-1','panorama'],
+        steps:['Night skiing is centered on Kumado, generally 17:00–21:00 on scheduled days.','Ride Kumado No. 1 Quad and lap the lit Panorama Course.','Park at P1 if driving, and check closed days before going.']
+      }
+    ];
+
+    const difficultyColors = { beginner:'#159947', intermediate:'#e23b3b', advanced:'#20242b' };
+    const allItems = [
+      ...runs.map((item) => ({ ...item, kind:'run' })),
+      ...lifts.map((item) => ({ ...item, kind:'lift' })),
+      ...facilities.map((item) => ({ ...item, kind:'facility' }))
+    ];
+    const byId = new Map(allItems.map((item) => [item.id, item]));
+    const svgNS = 'http://www.w3.org/2000/svg';
+    let selectedId = 'panorama';
+    let activeFilter = 'all';
+    let labelsVisible = true;
+    let nightView = false;
+    let activeRoute = null;
+    let deferredInstallPrompt = null;
+
+    function el(name, attrs = {}) {
+      const node = document.createElementNS(svgNS, name);
+      Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value));
+      return node;
+    }
+    function label(text, x, y, className = 'map-label', rotate = 0) {
+      const node = el('text', {
+        x, y, class: className, 'text-anchor':'middle',
+        transform: rotate ? `rotate(${rotate} ${x} ${y})` : ''
+      });
+      node.textContent = text;
+      return node;
+    }
+
+    function renderMap() {
+      const runLayer = document.querySelector('#run-layer');
+      const liftLayer = document.querySelector('#lift-layer');
+      const facilityLayer = document.querySelector('#facility-layer');
+      const labelLayer = document.querySelector('#label-layer');
+      runLayer.innerHTML = '';
+      liftLayer.innerHTML = '';
+      facilityLayer.innerHTML = '';
+      labelLayer.innerHTML = '';
+
+      runs.forEach((run) => {
+        const group = el('g', { class:'run', 'data-id':run.id, tabindex:'0', role:'button', 'aria-label':run.name });
+        group.append(
+          el('path', { d:run.path, class:'run-hit' }),
+          el('path', {
+            d:run.path, class:'run-path' + (nightView && run.night ? ' night-glow' : ''),
+            stroke:difficultyColors[run.difficulty],
+            'stroke-width': run.id === 'panorama' || run.id === 'elegant' ? 10 : 8,
+            opacity: nightView && !run.night ? .35 : .92
+          })
+        );
+        const start = run.path.match(/M([\d.]+) ([\d.]+)/);
+        if (start) {
+          group.append(el('circle', { cx:start[1], cy:start[2], r:13, fill:difficultyColors[run.difficulty], stroke:'#fff', 'stroke-width':3 }));
+          const number = label(String(run.no), Number(start[1]), Number(start[2]) + 5, 'small-label');
+          number.setAttribute('fill', '#fff');
+          number.setAttribute('stroke', 'none');
+          group.append(number);
+        }
+        group.addEventListener('click', () => selectItem(run.id, false));
+        group.addEventListener('keydown', (event) => { if (event.key === 'Enter') selectItem(run.id, false); });
+        runLayer.append(group);
+        if (labelsVisible) labelLayer.append(label(run.name.replace(' Course','').replace(' Gelande',''), run.label[0], run.label[1], 'map-label', run.rotate || 0));
+      });
+
+      lifts.forEach((lift) => {
+        const group = el('g', { class:'lift', 'data-id':lift.id, tabindex:'0', role:'button', 'aria-label':lift.name });
+        group.append(
+          el('path', { d:lift.path, class:'lift-hit' }),
+          el('path', { d:lift.path, class:'lift-path' + (nightView && lift.night ? ' night-glow' : '') })
+        );
+        const points = lift.path.match(/M([\d.]+) ([\d.]+) L([\d.]+) ([\d.]+)/);
+        if (points) {
+          group.append(
+            el('circle', { cx:points[1], cy:points[2], r:6, class:'lift-dot' }),
+            el('circle', { cx:points[3], cy:points[4], r:6, class:'lift-dot' })
+          );
+        }
+        group.addEventListener('click', () => selectItem(lift.id, false));
+        group.addEventListener('keydown', (event) => { if (event.key === 'Enter') selectItem(lift.id, false); });
+        liftLayer.append(group);
+        if (labelsVisible) labelLayer.append(label(lift.name.replace(' Pair','').replace(' Triple','').replace(' Quad',''), lift.label[0], lift.label[1], 'small-label'));
+      });
+
+      facilities.forEach((facility) => {
+        const group = el('g', { class:'facility', 'data-id':facility.id, tabindex:'0', role:'button', 'aria-label':facility.name });
+        group.append(el('circle', { cx:facility.x, cy:facility.y, r:18, class:'facility-dot' }));
+        const icon = label(facility.icon, facility.x, facility.y + 1, 'facility-icon');
+        group.append(icon);
+        group.addEventListener('click', () => selectItem(facility.id, false));
+        group.addEventListener('keydown', (event) => { if (event.key === 'Enter') selectItem(facility.id, false); });
+        facilityLayer.append(group);
+        if (labelsVisible) labelLayer.append(label(facility.name, facility.x, facility.y - 27, 'small-label'));
+      });
+
+      applyFilter();
+      updateSelectionClasses();
+    }
+
+    function matchesFilter(item) {
+      if (activeFilter === 'all') return true;
+      if (activeFilter === 'lifts') return item.kind === 'lift';
+      if (activeFilter === 'facilities') return item.kind === 'facility';
+      if (activeFilter === 'night') return Boolean(item.night);
+      return item.kind === 'run' && item.difficulty === activeFilter;
+    }
+    function applyFilter() {
+      document.querySelectorAll('[data-id]').forEach((node) => {
+        const item = byId.get(node.dataset.id);
+        node.classList.toggle('dim', item && !matchesFilter(item));
+      });
+      renderList();
+    }
+    function updateSelectionClasses() {
+      document.querySelectorAll('[data-id]').forEach((node) => {
+        node.classList.toggle('selected', node.dataset.id === selectedId);
+        node.classList.toggle('route-highlight', Boolean(activeRoute && activeRoute.items.includes(node.dataset.id)));
+      });
+    }
+
+    function selectItem(id, scrollToMap = true) {
+      const item = byId.get(id);
+      if (!item) return;
+      selectedId = id;
+      updateSelectionClasses();
+      const badges = [];
+      if (item.kind === 'run') badges.push(`<span class="badge ${item.difficulty}">${item.difficulty}</span>`);
+      if (item.night) badges.push('<span class="badge night">🌙 Night skiing</span>');
+      badges.push(`<span class="badge">${item.zone}</span>`);
+      badges.push(`<span class="badge">${item.kind}</span>`);
+      const facts = [];
+      if (item.no) facts.push(['Course', `No. ${item.no}`]);
+      if (item.length) facts.push(['Length', item.length]);
+      if (item.type) facts.push(['Lift type', item.type]);
+      facts.push(['Zone', item.zone]);
+      facts.push(['Status snapshot', 'Closed 25 Dec 2026']);
+      document.querySelector('#details').innerHTML = `
+        <div class="badge-row">${badges.join('')}</div>
+        <h2>${item.name}</h2>
+        ${item.jp ? `<p style="margin-top:-4px">${item.jp}</p>` : ''}
+        <p>${item.description}</p>
+        <div class="facts">${facts.map(([key, value]) => `<div class="fact"><small>${key}</small><strong>${value}</strong></div>`).join('')}</div>
+        <a class="button blue" href="https://akakura-ski.com/gelande/" target="_blank" rel="noopener">Check official status ↗</a>
+        <div class="legend">
+          <div class="legend-row"><span class="swatch" style="background:var(--green)"></span> Beginner course</div>
+          <div class="legend-row"><span class="swatch" style="background:var(--red)"></span> Intermediate course</div>
+          <div class="legend-row"><span class="swatch" style="background:var(--black)"></span> Advanced course</div>
+          <div class="legend-row"><span class="swatch" style="background:repeating-linear-gradient(90deg,#173f63 0 8px,transparent 8px 14px)"></span> Chairlift</div>
+        </div>`;
+      if (scrollToMap) document.querySelector('.map-card').scrollIntoView({ behavior:'smooth', block:'center' });
+    }
+
+    function renderList() {
+      const query = document.querySelector('#search').value.trim().toLowerCase();
+      const visible = allItems.filter((item) =>
+        matchesFilter(item) &&
+        (!query || `${item.name} ${item.jp || ''} ${item.zone} ${item.kind}`.toLowerCase().includes(query))
+      );
+      document.querySelector('#item-list').innerHTML = visible.map((item) => `
+        <button type="button" data-list-id="${item.id}">
+          ${item.kind === 'run' ? '●' : item.kind === 'lift' ? '🚡' : item.icon} ${item.name}
+          <small>${item.zone} · ${item.kind}${item.difficulty ? ' · ' + item.difficulty : ''}</small>
+        </button>`).join('') || '<p class="muted">No matching items.</p>';
+      document.querySelectorAll('[data-list-id]').forEach((button) =>
+        button.addEventListener('click', () => selectItem(button.dataset.listId, true)));
+    }
+
+    document.querySelector('#filters').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-filter]');
+      if (!button) return;
+      activeFilter = button.dataset.filter;
+      document.querySelectorAll('#filters .chip').forEach((chip) => chip.classList.toggle('active', chip === button));
+      applyFilter();
+    });
+    document.querySelector('#search').addEventListener('input', renderList);
+
+    // Pan and zoom
+    const svg = document.querySelector('#map');
+    const viewport = document.querySelector('#viewport');
+    let scale = 1;
+    let tx = 0;
+    let ty = 0;
+    let dragging = null;
+    const activePointers = new Map();
+    let pinchStart = null;
+    function applyTransform() {
+      scale = Math.max(.75, Math.min(3.2, scale));
+      tx = Math.max(-900, Math.min(300, tx));
+      ty = Math.max(-650, Math.min(250, ty));
+      viewport.setAttribute('transform', `translate(${tx} ${ty}) scale(${scale})`);
+    }
+    function setView(nextScale, nextTx, nextTy) {
+      scale = nextScale; tx = nextTx; ty = nextTy; applyTransform();
+    }
+    document.querySelector('#zoom-in').addEventListener('click', () => setView(scale * 1.22, tx - 70, ty - 45));
+    document.querySelector('#zoom-out').addEventListener('click', () => setView(scale / 1.22, tx + 55, ty + 35));
+    document.querySelector('#zoom-reset').addEventListener('click', () => setView(1, 0, 0));
+    svg.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      const factor = event.deltaY < 0 ? 1.12 : .89;
+      setView(scale * factor, tx, ty);
+    }, { passive:false });
+    svg.addEventListener('pointerdown', (event) => {
+      activePointers.set(event.pointerId, { x:event.clientX, y:event.clientY });
+      svg.setPointerCapture(event.pointerId);
+      if (activePointers.size === 2) {
+        const [a, b] = [...activePointers.values()];
+        pinchStart = { distance:Math.hypot(a.x - b.x, a.y - b.y), scale, tx, ty };
+        dragging = null;
+      } else {
+        dragging = { x:event.clientX, y:event.clientY, tx, ty };
+      }
+    });
+    svg.addEventListener('pointermove', (event) => {
+      if (!activePointers.has(event.pointerId)) return;
+      activePointers.set(event.pointerId, { x:event.clientX, y:event.clientY });
+      if (pinchStart && activePointers.size === 2) {
+        const [a, b] = [...activePointers.values()];
+        const distance = Math.hypot(a.x - b.x, a.y - b.y);
+        setView(pinchStart.scale * (distance / pinchStart.distance), pinchStart.tx, pinchStart.ty);
+        return;
+      }
+      if (!dragging) return;
+      const rect = svg.getBoundingClientRect();
+      tx = dragging.tx + (event.clientX - dragging.x) * (1200 / rect.width);
+      ty = dragging.ty + (event.clientY - dragging.y) * (780 / rect.height);
+      applyTransform();
+    });
+    ['pointerup','pointercancel'].forEach((type) => svg.addEventListener(type, (event) => {
+      activePointers.delete(event.pointerId);
+      if (activePointers.size < 2) pinchStart = null;
+      if (activePointers.size === 0) dragging = null;
+    }));
+
+    const zoneViews = {
+      all:[1,0,0],
+      yodel:[1.55,-35,-35],
+      kumado:[1.55,-610,-55],
+      ginrei:[1.7,-1010,-430],
+      village:[1.65,-360,-690]
+    };
+    document.querySelector('#zones').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-zone]');
+      if (!button) return;
+      document.querySelectorAll('#zones [data-zone]').forEach((chip) => chip.classList.toggle('active', chip === button));
+      const [s, x, y] = zoneViews[button.dataset.zone];
+      setView(s, x, y);
+    });
+    document.querySelector('#toggle-labels').addEventListener('click', (event) => {
+      labelsVisible = !labelsVisible;
+      event.currentTarget.textContent = labelsVisible ? 'Labels on' : 'Labels off';
+      event.currentTarget.classList.toggle('active', !labelsVisible);
+      renderMap();
+      selectItem(selectedId, false);
+    });
+    document.querySelector('#toggle-night').addEventListener('click', (event) => {
+      nightView = !nightView;
+      event.currentTarget.classList.toggle('active', nightView);
+      renderMap();
+      selectItem(selectedId, false);
+      if (nightView) setView(...zoneViews.kumado);
+    });
+
+    function renderRoutes() {
+      document.querySelector('#route-grid').innerHTML = routes.map((route) => `
+        <button class="route-card ${activeRoute && activeRoute.id === route.id ? 'active' : ''}" type="button" data-route="${route.id}">
+          <strong>${route.title}</strong><span>${route.summary}</span>
+        </button>`).join('');
+      document.querySelectorAll('[data-route]').forEach((button) => {
+        button.addEventListener('click', () => {
+          activeRoute = routes.find((route) => route.id === button.dataset.route);
+          renderRoutes();
+          updateSelectionClasses();
+          const panel = document.querySelector('#route-details');
+          panel.hidden = false;
+          panel.innerHTML = `
+            <h2>${activeRoute.title}</h2>
+            <p>${activeRoute.summary}</p>
+            <ol>${activeRoute.steps.map((step) => `<li style="margin:8px 0;line-height:1.6">${step}</li>`).join('')}</ol>
+            <button class="button" type="button" id="clear-route">Clear route highlight</button>`;
+          document.querySelector('#clear-route').addEventListener('click', () => {
+            activeRoute = null;
+            panel.hidden = true;
+            renderRoutes();
+            updateSelectionClasses();
+          });
+          document.querySelector('.map-card').scrollIntoView({ behavior:'smooth', block:'center' });
+        });
+      });
+    }
+
+    window.addEventListener('beforeinstallprompt', (event) => {
+      event.preventDefault();
+      deferredInstallPrompt = event;
+      document.querySelector('#install-button').hidden = false;
+    });
+    document.querySelector('#install-button').addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      document.querySelector('#install-button').hidden = true;
+    });
+    function updateNetwork() {
+      document.querySelector('#network-status').textContent = navigator.onLine ? 'Online' : 'Offline mode';
+    }
+    window.addEventListener('online', updateNetwork);
+    window.addEventListener('offline', updateNetwork);
+    updateNetwork();
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      });
+    }
+
+    renderMap();
+    renderRoutes();
+    selectItem(selectedId, false);
+    applyTransform();
+  </script>
+</body>
+</html>
