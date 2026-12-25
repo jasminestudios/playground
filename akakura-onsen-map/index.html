@@ -206,22 +206,24 @@
       .map-label { font-size: 19px; }
       .small-label { font-size: 15px; }
       .panel {
-        position: fixed;
-        left: 10px;
-        right: 10px;
-        bottom: calc(8px + env(safe-area-inset-bottom));
-        z-index: 50;
-        max-height: 42dvh;
+        position: relative;
+        z-index: auto;
+        max-height: 520px;
         overflow-y: auto;
         -webkit-overflow-scrolling: touch;
         border-radius: 24px;
         padding: 8px 16px 16px;
-        transform: translateY(0);
-        transition: transform .28s ease, visibility .28s;
-        will-change: transform;
+        opacity: 1;
+        transition: max-height .3s ease, opacity .22s ease, padding .3s ease, border-color .3s ease;
       }
       .panel.sheet-closed {
-        transform: translateY(calc(100% + 24px));
+        max-height: 0;
+        padding-top: 0;
+        padding-bottom: 0;
+        border-color: transparent;
+        box-shadow: none;
+        opacity: 0;
+        overflow: hidden;
         visibility: hidden;
         pointer-events: none;
       }
@@ -622,6 +624,17 @@
       panel.classList.remove('sheet-closed');
       panel.style.transform = '';
       document.querySelector('#sheet-reopen').classList.remove('visible');
+      if (window.innerWidth <= 700) {
+        // The sheet lives below the map in the page flow; scroll just enough
+        // to reveal it while keeping the lower part of the map visible.
+        requestAnimationFrame(() => {
+          const rect = panel.getBoundingClientRect();
+          const targetTop = window.innerHeight * 0.52;
+          if (rect.top > window.innerHeight - 150 || rect.top < 0) {
+            window.scrollBy({ top: rect.top - targetTop, behavior:'smooth' });
+          }
+        });
+      }
     }
     function closeSheet() {
       const panel = document.querySelector('#details');
@@ -632,6 +645,9 @@
       const reopen = document.querySelector('#sheet-reopen');
       reopen.textContent = item ? `${item.name} ↑` : 'Details ↑';
       reopen.classList.add('visible');
+      if (window.innerWidth <= 700) {
+        document.querySelector('.map-card').scrollIntoView({ behavior:'smooth', block:'start' });
+      }
     }
 
     function selectItem(id, scrollToMap = true, shouldOpenSheet = true) {
@@ -668,7 +684,9 @@
           <div class="legend-row"><span class="swatch" style="background:repeating-linear-gradient(90deg,#173f63 0 8px,transparent 8px 14px)"></span> Chairlift</div>
         </div>`;
       if (shouldOpenSheet) openSheet();
-      if (scrollToMap) document.querySelector('.map-card').scrollIntoView({ behavior:'smooth', block:'center' });
+      if (scrollToMap && !(shouldOpenSheet && window.innerWidth <= 700)) {
+        document.querySelector('.map-card').scrollIntoView({ behavior:'smooth', block:'center' });
+      }
     }
 
     function renderList() {
