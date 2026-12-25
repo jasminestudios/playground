@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#ff7a45">
+  <meta name="description" content="손가락을 움직여 과일을 받는 간단한 PWA 게임">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="과일 받기">
+  <title>🍎 과일 받기 PWA</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: linear-gradient(180deg, #fff7e6, #ffe8d6);
+      color: #3b2f2f;
+      overscroll-behavior: none;
+    }
+    .app {
+      width: min(560px, 100%);
+      min-height: 100dvh;
+      margin: 0 auto;
+      padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    header { text-align: center; }
+    h1 { margin: 4px 0 6px; font-size: clamp(2rem, 8vw, 3rem); }
+    .subtitle { margin: 0; color: #7a6a5f; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      text-align: center;
+    }
+    .stat {
+      background: rgba(255,255,255,.78);
+      border: 1px solid rgba(255,122,69,.25);
+      border-radius: 16px;
+      padding: 9px 4px;
+    }
+    .stat small { display: block; color: #7a6a5f; font-size: .75rem; }
+    .stat strong { font-size: 1.15rem; }
+    .stage-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 430px;
+    }
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: linear-gradient(180deg, #dff3ff, #f4fbff 72%, #dff5d2);
+      border: 2px solid #b9def5;
+      border-radius: 24px;
+      touch-action: none;
+      user-select: none;
+    }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      text-align: center;
+      background: rgba(255,255,255,.68);
+      border-radius: 24px;
+      backdrop-filter: blur(3px);
+    }
+    .overlay[hidden] { display: none; }
+    .overlay h2 { margin: 0 0 10px; font-size: 2rem; }
+    .overlay p { margin: 0 0 20px; line-height: 1.55; color: #5c4f45; }
+    .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+    button, .link-button {
+      appearance: none;
+      border: 0;
+      border-radius: 999px;
+      padding: 12px 20px;
+      font: inherit;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .primary { background: #ff7a45; color: #fff; box-shadow: 0 8px 20px rgba(255,122,69,.35); }
+    .secondary { background: #fff; color: #3b2f2f; border: 1px solid #ead9cc; }
+    button:disabled { opacity: .55; cursor: default; }
+    .hint { text-align: center; color: #7a6a5f; font-size: .92rem; line-height: 1.5; }
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #e8f7e4;
+      color: #287233;
+      font-size: .82rem;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <h1>🍎 과일 받기</h1>
+      <p class="subtitle">설치해서 오프라인에서도 플레이할 수 있는 PWA 게임</p>
+    </header>
+
+    <section class="stats" aria-label="게임 상태">
+      <div class="stat"><small>점수</small><strong id="score">0</strong></div>
+      <div class="stat"><small>최고</small><strong id="best">0</strong></div>
+      <div class="stat"><small>목숨</small><strong id="lives">❤️❤️❤️</strong></div>
+      <div class="stat"><small>레벨</small><strong id="level">1</strong></div>
+    </section>
+
+    <section class="stage-wrap">
+      <canvas id="game" aria-label="과일 받기 게임 화면"></canvas>
+      <div class="overlay" id="overlay">
+        <div>
+          <h2 id="overlay-title">준비됐나요?</h2>
+          <p id="overlay-text">손가락이나 마우스를 좌우로 움직여 바구니를 옮기세요.<br>과일 +10점 · 별 +30점 · 폭탄은 피하세요!</p>
+          <div class="controls">
+            <button class="primary" id="start-button" type="button">게임 시작</button>
+            <button class="secondary" id="install-button" type="button" hidden>앱 설치</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="controls">
+      <button class="secondary" id="pause-button" type="button" disabled>일시정지</button>
+      <button class="secondary" id="sound-button" type="button">🔊 소리 켜짐</button>
+      <a class="link-button secondary" href="../hello-world.html">Hello World</a>
+    </div>
+    <p class="hint">
+      <span class="badge" id="network-badge">온라인</span>
+      홈 화면에 추가하면 앱처럼 열리고, 한 번 연 뒤에는 오프라인에서도 플레이할 수 있어요.
+    </p>
+  </main>
+
+  <script>
+    'use strict';
+
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const overlay = document.getElementById('overlay');
+    const overlayTitle = document.getElementById('overlay-title');
+    const overlayText = document.getElementById('overlay-text');
+    const startButton = document.getElementById('start-button');
+    const pauseButton = document.getElementById('pause-button');
+    const soundButton = document.getElementById('sound-button');
+    const installButton = document.getElementById('install-button');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+    const livesEl = document.getElementById('lives');
+    const levelEl = document.getElementById('level');
+    const networkBadge = document.getElementById('network-badge');
+
+    const fruits = ['🍎', '🍌', '🍇', '🍓', '🍊', '🍑'];
+    let width = 360;
+    let height = 560;
+    let phase = 'ready'; // ready | playing | paused | over
+    let score = 0;
+    let best = Number(localStorage.getItem('fruit-catch-best') || 0);
+    let lives = 3;
+    let combo = 0;
+    let basketX = 180;
+    let targetBasketX = 180;
+    let items = [];
+    let lastTime = 0;
+    let spawnTimer = 0;
+    let soundOn = true;
+    let audioContext = null;
+    let deferredInstallPrompt = null;
+
+    bestEl.textContent = best;
+
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = Math.max(280, rect.width);
+      height = Math.max(380, rect.height);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      basketX = clamp(basketX, 48, width - 48);
+      targetBasketX = clamp(targetBasketX, 48, width - 48);
+      draw();
+    }
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function level() {
+      return 1 + Math.floor(score / 150);
+    }
+
+    function updateStats() {
+      scoreEl.textContent = score;
+      bestEl.textContent = best;
+      livesEl.textContent = '❤️'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, 3 - lives));
+      levelEl.textContent = level();
+    }
+
+    function beep(frequency, duration = 0.08, type = 'sine') {
+      if (!soundOn) return;
+      try {
+        audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = type;
+        oscillator.frequency.value = frequency;
+        gain.gain.setValueAtTime(0.08, audioContext.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
+        oscillator.connect(gain).connect(audioContext.destination);
+        oscillator.start();
+        oscillator.stop(audioContext.currentTime + duration);
+      } catch (_) {
+        // Sound is optional.
+      }
+    }
+
+    function spawn() {
+      const roll = Math.random();
+      const type = roll < 0.13 ? 'bomb' : roll < 0.23 ? 'star' : 'fruit';
+      items.push({
+        x: 30 + Math.random() * Math.max(40, width - 60),
+        y: -36,
+        speed: 150 + Math.random() * 90 + (level() - 1) * 24,
+        type,
+        emoji: type === 'bomb' ? '💣' : type === 'star' ? '⭐' : fruits[Math.floor(Math.random() * fruits.length)]
+      });
+    }
+
+    function startGame() {
+      score = 0;
+      lives = 3;
+      combo = 0;
+      items = [];
+      spawnTimer = 0;
+      basketX = width / 2;
+      targetBasketX = width / 2;
+      phase = 'playing';
+      overlay.hidden = true;
+      pauseButton.disabled = false;
+      pauseButton.textContent = '일시정지';
+      updateStats();
+      beep(660);
+    }
+
+    function gameOver() {
+      phase = 'over';
+      best = Math.max(best, score);
+      localStorage.setItem('fruit-catch-best', String(best));
+      updateStats();
+      overlayTitle.textContent = '게임 오버!';
+      overlayText.innerHTML = `최종 점수 <strong>${score}점</strong> · 최고 <strong>${best}점</strong>`;
+      startButton.textContent = '다시 하기';
+      overlay.hidden = false;
+      pauseButton.disabled = true;
+      beep(220, 0.22, 'triangle');
+      if (navigator.vibrate) navigator.vibrate([80, 40, 120]);
+    }
+
+    function loseLife() {
+      lives -= 1;
+      combo = 0;
+      updateStats();
+      if (lives <= 0) gameOver();
+    }
+
+    function update(deltaSeconds) {
+      basketX += (targetBasketX - basketX) * Math.min(1, deltaSeconds * 18);
+      spawnTimer -= deltaSeconds;
+      if (spawnTimer <= 0) {
+        spawn();
+        spawnTimer = Math.max(0.38, 0.78 - (level() - 1) * 0.055);
+      }
+
+      const basketTop = height - 92;
+      const remaining = [];
+      for (const item of items) {
+        item.y += item.speed * deltaSeconds;
+        const caught =
+          item.y + 30 >= basketTop &&
+          item.y <= basketTop + 38 &&
+          Math.abs(item.x - basketX) <= 58;
+
+        if (caught) {
+          if (item.type === 'bomb') {
+            beep(140, 0.18, 'sawtooth');
+            if (navigator.vibrate) navigator.vibrate(90);
+            loseLife();
+            if (phase !== 'playing') return;
+          } else {
+            combo += 1;
+            score += (item.type === 'star' ? 30 : 10) + Math.min(20, Math.floor(combo / 5) * 5);
+            beep(item.type === 'star' ? 990 : 740 + Math.min(combo, 10) * 18);
+            updateStats();
+          }
+          continue;
+        }
+
+        if (item.y > height + 42) {
+          if (item.type === 'fruit') {
+            beep(260, 0.12, 'triangle');
+            loseLife();
+            if (phase !== 'playing') return;
+          }
+          continue;
+        }
+        remaining.push(item);
+      }
+      items = remaining;
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, width, height);
+
+      ctx.font = '34px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const item of items) ctx.fillText(item.emoji, item.x, item.y);
+
+      ctx.font = '64px system-ui';
+      ctx.fillText('🧺', basketX, height - 58);
+
+      if (combo >= 5 && phase === 'playing') {
+        ctx.font = '700 20px system-ui';
+        ctx.fillStyle = '#e85d26';
+        ctx.fillText(`${combo} 콤보!`, width / 2, 34);
+      }
+    }
+
+    function frame(timestamp) {
+      const delta = Math.min(0.04, lastTime ? (timestamp - lastTime) / 1000 : 0);
+      lastTime = timestamp;
+      if (phase === 'playing') update(delta);
+      draw();
+      requestAnimationFrame(frame);
+    }
+
+    function moveTo(clientX) {
+      const rect = canvas.getBoundingClientRect();
+      targetBasketX = clamp(clientX - rect.left, 48, width - 48);
+    }
+
+    canvas.addEventListener('pointerdown', (event) => {
+      canvas.setPointerCapture(event.pointerId);
+      moveTo(event.clientX);
+    });
+    canvas.addEventListener('pointermove', (event) => {
+      if (event.buttons || event.pointerType === 'touch') moveTo(event.clientX);
+    });
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowLeft') targetBasketX = clamp(targetBasketX - 42, 48, width - 48);
+      if (event.key === 'ArrowRight') targetBasketX = clamp(targetBasketX + 42, 48, width - 48);
+      if (event.key === ' ' && phase !== 'playing') startGame();
+    });
+
+    startButton.addEventListener('click', startGame);
+    pauseButton.addEventListener('click', () => {
+      if (phase === 'playing') {
+        phase = 'paused';
+        pauseButton.textContent = '계속하기';
+        overlayTitle.textContent = '일시정지';
+        overlayText.textContent = '준비되면 계속하기를 눌러주세요.';
+        startButton.textContent = '처음부터 다시 하기';
+        overlay.hidden = false;
+      } else if (phase === 'paused') {
+        phase = 'playing';
+        pauseButton.textContent = '일시정지';
+        overlay.hidden = true;
+      }
+    });
+    soundButton.addEventListener('click', () => {
+      soundOn = !soundOn;
+      soundButton.textContent = soundOn ? '🔊 소리 켜짐' : '🔇 소리 꺼짐';
+      if (soundOn) beep(660);
+    });
+
+    window.addEventListener('beforeinstallprompt', (event) => {
+      event.preventDefault();
+      deferredInstallPrompt = event;
+      installButton.hidden = false;
+    });
+    installButton.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      installButton.hidden = true;
+    });
+    window.addEventListener('appinstalled', () => {
+      installButton.hidden = true;
+    });
+
+    function updateNetworkBadge() {
+      networkBadge.textContent = navigator.onLine ? '온라인' : '오프라인 플레이 중';
+    }
+    window.addEventListener('online', updateNetworkBadge);
+    window.addEventListener('offline', updateNetworkBadge);
+    updateNetworkBadge();
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      });
+    }
+
+    new ResizeObserver(resize).observe(canvas);
+    resize();
+    updateStats();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
